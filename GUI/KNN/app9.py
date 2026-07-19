@@ -1,43 +1,14 @@
 import streamlit as st
 import pandas as pd
+
 from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.neighbors import NearestNeighbors
 
-# -----------------------
-# Load Dataset
-# -----------------------
-df = pd.read_csv("movie.csv")
-import pickle
 
-model = pickle.load(open("KNNmodel.pkl", "rb"))
-sc = pickle.load(open("KNNscaler.pkl", "rb"))
-encoders = pickle.load(open("KNNencoders.pkl", "rb"))
-# Save original movie names
-movie_names = df["Movie_Name"]
-
-# Encode categorical columns
-encoders = {}
-
-for col in df.columns:
-    if df[col].dtype == "object":
-        le = LabelEncoder()
-        df[col] = le.fit_transform(df[col])
-        encoders[col] = le
-
-# Features
-X = df.drop("Movie_Name", axis=1)
-
-# Scale Data
-scaler = StandardScaler()
-X_scaled = scaler.fit_transform(X)
-
-# Train Model
-model = NearestNeighbors(n_neighbors=5)
-model.fit(X_scaled)
-
-# -----------------------
-# Streamlit GUI
-# -----------------------
+# =====================================================
+# PAGE CONFIG
+# =====================================================
 
 st.set_page_config(
     page_title="Movie Recommendation System",
@@ -45,178 +16,624 @@ st.set_page_config(
     layout="wide"
 )
 
-# -----------------------
-# Custom CSS
-# -----------------------
+
+# =====================================================
+# CUSTOM CSS
+# =====================================================
+
 st.markdown("""
 <style>
 
 /* Main Background */
-.stApp{
-    background: linear-gradient(to right,#141E30,#243B55);
+.stApp {
+    background-color: #101018;
+}
+
+/* Main Container */
+.block-container {
+    max-width: 1100px;
+    padding-top: 35px;
+    padding-bottom: 40px;
 }
 
 /* Title */
-.title{
-    text-align:center;
-    color:#FFD700;
-    font-size:50px;
-    font-weight:bold;
+.main-title {
+    text-align: center;
+    font-size: 48px;
+    font-weight: bold;
+    color: #ffffff;
+    margin-bottom: 8px;
 }
 
-.subtitle{
-    text-align:center;
-    color:white;
-    font-size:20px;
-    margin-bottom:30px;
+/* Subtitle */
+.subtitle {
+    text-align: center;
+    font-size: 19px;
+    color: #c5c5c5;
+    margin-bottom: 35px;
 }
 
-/* Sidebar */
-[data-testid="stSidebar"]{
-    background:#1f2937;
+/* Section Title */
+.section-title {
+    color: #ffffff;
+    font-size: 28px;
+    font-weight: bold;
+    margin-top: 20px;
+    margin-bottom: 25px;
 }
 
-[data-testid="stSidebar"] *{
-    color:white;
+/* Labels */
+label {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+}
+
+/* Select Boxes */
+div[data-baseweb="select"] > div {
+    background-color: #252532 !important;
+    color: #ffffff !important;
+    border: 1px solid #555566 !important;
+    border-radius: 8px !important;
+}
+
+div[data-baseweb="select"] span {
+    color: #ffffff !important;
+}
+
+/* Dropdown */
+[data-baseweb="popover"] {
+    background-color: #252532 !important;
+}
+
+[data-baseweb="menu"] {
+    background-color: #252532 !important;
+}
+
+[role="option"] {
+    color: #ffffff !important;
+}
+
+/* Number Inputs */
+input {
+    background-color: #252532 !important;
+    color: #ffffff !important;
 }
 
 /* Button */
-.stButton>button{
-    width:100%;
-    background:linear-gradient(90deg,#ff512f,#dd2476);
-    color:white;
-    font-size:20px;
-    font-weight:bold;
-    border:none;
-    border-radius:10px;
-    padding:12px;
+.stButton > button {
+    background-color: #ff416c;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 12px 25px;
+    min-height: 52px;
 }
 
-.stButton>button:hover{
-    background:linear-gradient(90deg,#36d1dc,#5b86e5);
-    color:white;
+.stButton > button:hover {
+    background-color: #ff174f;
+    color: white;
 }
 
-/* Recommendation Card */
-.movie-card{
-    background:white;
-    color:black;
-    border-radius:15px;
-    padding:18px;
-    margin-top:12px;
-    box-shadow:0px 4px 12px rgba(0,0,0,0.3);
-    font-size:22px;
-    font-weight:bold;
-    transition:0.3s;
+/* Genre Prediction Box */
+.prediction-box {
+    background-color: #243b2f;
+    border: 1px solid #3d7650;
+    color: white;
+    padding: 20px;
+    border-radius: 12px;
+    text-align: center;
+    font-size: 23px;
+    font-weight: bold;
+    margin-top: 30px;
+    margin-bottom: 25px;
 }
 
-.movie-card:hover{
-    background:#ffe082;
-    transform:scale(1.02);
+/* Recommendation Heading */
+.recommend-title {
+    text-align: center;
+    color: white;
+    font-size: 30px;
+    font-weight: bold;
+    margin-top: 25px;
+    margin-bottom: 20px;
 }
 
-/* Success Box */
-[data-testid="stAlert"]{
-    font-size:20px;
-    font-weight:bold;
+/* Movie Cards */
+.movie-card {
+    background-color: #22222e;
+    color: #ffffff;
+    border: 1px solid #444455;
+    border-radius: 12px;
+    padding: 20px;
+    margin: 10px 0px;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    color: #777777;
+    margin-top: 50px;
+    font-size: 14px;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
-# -----------------------
-# Header
-# -----------------------
+
+# =====================================================
+# LOAD DATASET
+# =====================================================
+
+@st.cache_data
+def load_data():
+
+    data = pd.read_csv("movie.csv")
+
+    return data
+
+
+df = load_data()
+
+
+# Save original movie names
+movie_names = df["Movie_Name"].copy()
+
+
+# =====================================================
+# ENCODE DATA
+# =====================================================
+
+@st.cache_resource
+def prepare_data(data):
+
+    data = data.copy()
+
+    encoders = {}
+
+    for col in data.columns:
+
+        if data[col].dtype == "object":
+
+            le = LabelEncoder()
+
+            data[col] = le.fit_transform(
+                data[col].astype(str)
+            )
+
+            encoders[col] = le
+
+    return data, encoders
+
+
+df_encoded, encoders = prepare_data(df)
+
+
+# =====================================================
+# TRAIN MODELS ONLY ONCE
+# =====================================================
+
+@st.cache_resource
+def train_models(data):
+
+    # ---------------------------------------------
+    # GENRE PREDICTION MODEL
+    # ---------------------------------------------
+
+    X_genre = data.drop(
+        ["Movie_Name", "Genre"],
+        axis=1
+    )
+
+    y_genre = data["Genre"]
+
+
+    genre_model = RandomForestClassifier(
+
+        n_estimators=100,
+
+        random_state=42,
+
+        n_jobs=-1
+
+    )
+
+
+    genre_model.fit(
+        X_genre,
+        y_genre
+    )
+
+
+    # ---------------------------------------------
+    # KNN RECOMMENDATION MODEL
+    # ---------------------------------------------
+
+    X = data.drop(
+        "Movie_Name",
+        axis=1
+    )
+
+
+    scaler = StandardScaler()
+
+
+    X_scaled = scaler.fit_transform(
+        X
+    )
+
+
+    model = NearestNeighbors(
+
+        n_neighbors=10,
+
+        algorithm="auto"
+
+    )
+
+
+    model.fit(
+        X_scaled
+    )
+
+
+    return genre_model, scaler, model
+
+
+genre_model, scaler, model = train_models(
+    df_encoded
+)
+
+
+# =====================================================
+# HEADER
+# =====================================================
 
 st.markdown(
-    "<div class='title'>🎬 Movie Recommendation System</div>",
+    """
+    <div class="main-title">
+        🎬 Movie Recommendation System
+    </div>
+    """,
     unsafe_allow_html=True
 )
 
+
 st.markdown(
-    "<div class='subtitle'>Find your next favorite movie 🍿</div>",
+    """
+    <div class="subtitle">
+        Enter movie details and discover movies you may love 🍿
+    </div>
+    """,
     unsafe_allow_html=True
 )
 
-# -----------------------
-# Sidebar Inputs
-# -----------------------
 
-st.sidebar.title("🎯 Movie Preferences")
+# =====================================================
+# INPUT SECTION
+# =====================================================
 
-genre = st.sidebar.selectbox(
-    "🎭 Genre",
-    encoders["Genre"].classes_
+st.markdown(
+    """
+    <div class="section-title">
+        🎯 Enter Movie Details
+    </div>
+    """,
+    unsafe_allow_html=True
 )
 
-director = st.sidebar.selectbox(
-    "🎬 Director",
-    encoders["Director"].classes_
-)
 
-lead_star = st.sidebar.selectbox(
-    "⭐ Lead Star",
-    encoders["Lead_Star"].classes_
-)
+# =====================================================
+# ROW 1
+# =====================================================
 
-budget = st.sidebar.number_input(
-    "💰 Budget (INR)",
-    value=50000000
-)
+col1, col2 = st.columns(2)
 
-screens = st.sidebar.number_input(
-    "🏢 Number of Screens",
-    value=100
-)
 
-franchise = st.sidebar.selectbox(
-    "🎞️ Franchise",
-    encoders["Whether_Franchise"].classes_
-)
+with col1:
 
-remake = st.sidebar.selectbox(
-    "🔄 Remake",
-    encoders["Whether_Remake"].classes_
-)
+    director = st.selectbox(
 
-st.sidebar.markdown("---")
-st.sidebar.write("Developed using ❤️ Streamlit + Machine Learning")
+        "🎬 Director",
 
-# -----------------------
-# Recommendation
-# -----------------------
+        encoders["Director"].classes_
 
-if st.button("🎥 Recommend Movies"):
+    )
 
-    sample = df.iloc[0].copy()
 
-    sample["Genre"] = encoders["Genre"].transform([genre])[0]
-    sample["Director"] = encoders["Director"].transform([director])[0]
-    sample["Lead_Star"] = encoders["Lead_Star"].transform([lead_star])[0]
+with col2:
+
+    lead_star = st.selectbox(
+
+        "⭐ Lead Star",
+
+        encoders["Lead_Star"].classes_
+
+    )
+
+
+# =====================================================
+# ROW 2
+# =====================================================
+
+col3, col4 = st.columns(2)
+
+
+with col3:
+
+    budget = st.number_input(
+
+        "💰 Budget (INR)",
+
+        min_value=0,
+
+        value=50000000,
+
+        step=1000000
+
+    )
+
+
+with col4:
+
+    screens = st.number_input(
+
+        "🏢 Number of Screens",
+
+        min_value=0,
+
+        value=100,
+
+        step=10
+
+    )
+
+
+# =====================================================
+# ROW 3
+# =====================================================
+
+col5, col6 = st.columns(2)
+
+
+with col5:
+
+    franchise = st.selectbox(
+
+        "🎞️ Whether Franchise",
+
+        encoders[
+            "Whether_Franchise"
+        ].classes_
+
+    )
+
+
+with col6:
+
+    remake = st.selectbox(
+
+        "🔄 Whether Remake",
+
+        encoders[
+            "Whether_Remake"
+        ].classes_
+
+    )
+
+
+# =====================================================
+# RECOMMEND BUTTON
+# =====================================================
+
+st.write("")
+
+
+if st.button(
+    "🎥 Predict Genre & Recommend Movies"
+):
+
+
+    # ---------------------------------------------
+    # CREATE INPUT SAMPLE
+    # ---------------------------------------------
+
+    sample = df_encoded.iloc[0].copy()
+
+
+    # Encode Director
+
+    sample["Director"] = encoders[
+        "Director"
+    ].transform(
+        [director]
+    )[0]
+
+
+    # Encode Lead Star
+
+    sample["Lead_Star"] = encoders[
+        "Lead_Star"
+    ].transform(
+        [lead_star]
+    )[0]
+
+
+    # Numerical values
+
     sample["Budget(INR)"] = budget
+
     sample["Number_of_Screens"] = screens
-    sample["Whether_Franchise"] = encoders["Whether_Franchise"].transform([franchise])[0]
-    sample["Whether_Remake"] = encoders["Whether_Remake"].transform([remake])[0]
 
-    sample = sample.drop("Movie_Name")
 
-    sample_scaled = scaler.transform([sample])
+    # Encode Franchise
 
-    distance, index = model.kneighbors(sample_scaled)
+    sample["Whether_Franchise"] = encoders[
+        "Whether_Franchise"
+    ].transform(
+        [franchise]
+    )[0]
 
-    st.success("🍿 Top Recommended Movies")
+
+    # Encode Remake
+
+    sample["Whether_Remake"] = encoders[
+        "Whether_Remake"
+    ].transform(
+        [remake]
+    )[0]
+
+
+    # ---------------------------------------------
+    # PREDICT GENRE
+    # ---------------------------------------------
+
+    genre_input = sample.drop(
+        [
+            "Movie_Name",
+            "Genre"
+        ]
+    ).to_frame().T
+
+
+    predicted_genre = genre_model.predict(
+        genre_input
+    )[0]
+
+
+    genre_name = encoders[
+        "Genre"
+    ].inverse_transform(
+        [predicted_genre]
+    )[0]
+
+
+    # ---------------------------------------------
+    # SHOW PREDICTED GENRE
+    # ---------------------------------------------
+
+    st.markdown(
+        f"""
+        <div class="prediction-box">
+            🎭 Predicted Genre: {genre_name}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+    # ---------------------------------------------
+    # ADD PREDICTED GENRE
+    # ---------------------------------------------
+
+    sample["Genre"] = predicted_genre
+
+
+    # Remove movie name
+
+    sample = sample.drop(
+        "Movie_Name"
+    )
+
+
+    # ---------------------------------------------
+    # SCALE INPUT
+    # ---------------------------------------------
+
+    sample_scaled = scaler.transform(
+        [sample]
+    )
+
+
+    # ---------------------------------------------
+    # FIND SIMILAR MOVIES
+    # ---------------------------------------------
+
+    distance, indices = model.kneighbors(
+        sample_scaled
+    )
+
+
+    # ---------------------------------------------
+    # DISPLAY MOVIES
+    # ---------------------------------------------
+
+    st.markdown(
+        """
+        <div class="recommend-title">
+            🍿 Top Recommended Movies
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
 
     col1, col2 = st.columns(2)
 
-    for count, i in enumerate(index[0]):
 
-        card = f"""
-        <div class='movie-card'>
-            🎥 {movie_names.iloc[i]}
-        </div>
-        """
+    count = 0
 
-        if count % 2 == 0:
-            col1.markdown(card, unsafe_allow_html=True)
-        else:
-            col2.markdown(card, unsafe_allow_html=True)
+
+    for i in indices[0]:
+
+
+        # Only movies from predicted genre
+
+        if df_encoded.iloc[i]["Genre"] == predicted_genre:
+
+
+            movie_card = f"""
+            <div class="movie-card">
+                🎥 {movie_names.iloc[i]}
+            </div>
+            """
+
+
+            if count % 2 == 0:
+
+                col1.markdown(
+                    movie_card,
+
+                    unsafe_allow_html=True
+                )
+
+
+            else:
+
+                col2.markdown(
+                    movie_card,
+
+                    unsafe_allow_html=True
+                )
+
+
+            count += 1
+
+
+        if count == 6:
+
+            break
+
+
+    if count == 0:
+
+        st.warning(
+            "No matching movies found."
+        )
+
+
+# =====================================================
+# FOOTER
+# =====================================================
+
+st.markdown(
+    """
+    <div class="footer">
+        🎬 Built with Streamlit • Machine Learning • KNN
+    </div>
+    """,
+    unsafe_allow_html=True
+)
